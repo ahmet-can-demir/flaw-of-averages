@@ -1,0 +1,2918 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ortalama Tuzağı (Flaw of Averages) — Canlı Lojistik & Varyans Sahnesi</title>
+  <style>
+    :root {
+      --bg-obsidian: #0B0F17;
+      --bg-surface: #121826;
+      --bg-surface-2: #172033;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --text-primary: #F1F5F9;
+      --text-secondary: #94A3B8;
+      --text-muted: #64748B;
+
+      --stable: #10B981;
+      --stable-bright: #2DD4BF;
+      --erratic: #F59E0B;
+      --erratic-bright: #FBBF24;
+      --danger: #EF4444;
+      --overflow: #A855F7;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      background-color: var(--bg-obsidian);
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(45, 212, 191, 0.06), transparent 60%),
+        radial-gradient(ellipse 60% 40% at 85% 110%, rgba(245, 158, 11, 0.05), transparent 60%);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+
+    .app-shell {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 12px 18px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Header (Minimal) */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-title-row h1 {
+      font-size: 1.18rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .brand-tag {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--stable-bright);
+      background: rgba(45, 212, 191, 0.1);
+      border: 1px solid rgba(45, 212, 191, 0.25);
+      padding: 2px 8px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+    }
+
+    /* Buttons & Controls */
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      font-weight: 500;
+      padding: 6px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.16s ease, border-color 0.16s ease, transform 0.1s ease, box-shadow 0.2s ease, color 0.16s ease;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .btn:hover {
+      background: var(--bg-surface-2);
+      border-color: var(--border-strong);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-help {
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      padding: 6px 11px;
+      background: rgba(18, 24, 38, 0.7);
+    }
+
+    .btn-help:hover {
+      color: var(--text-primary);
+      border-color: rgba(45, 212, 191, 0.4);
+    }
+
+    .btn-audio {
+      color: var(--text-muted);
+      padding: 6px 9px;
+      background: rgba(18, 24, 38, 0.7);
+    }
+
+    .btn-audio:hover {
+      color: var(--text-primary);
+      border-color: rgba(45, 212, 191, 0.35);
+    }
+
+    .btn-audio.active {
+      color: var(--stable-bright);
+      background: rgba(45, 212, 191, 0.12);
+      border-color: rgba(45, 212, 191, 0.4);
+      box-shadow: 0 0 14px rgba(45, 212, 191, 0.14);
+    }
+
+    .btn-audio svg {
+      width: 15px;
+      height: 15px;
+      display: block;
+    }
+
+    .help-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 1px solid currentColor;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+    }
+
+    /* Single-row Control Bar */
+    .control-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: rgba(18, 24, 38, 0.85);
+      border: 1px solid var(--border-subtle);
+      border-radius: 11px;
+      padding: 7px 11px;
+      backdrop-filter: blur(8px);
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .btn-play {
+      min-width: 96px;
+      justify-content: center;
+      background: rgba(45, 212, 191, 0.12);
+      border-color: rgba(45, 212, 191, 0.35);
+      color: var(--stable-bright);
+      font-weight: 600;
+    }
+
+    .btn-play:hover {
+      background: rgba(45, 212, 191, 0.2);
+      border-color: rgba(45, 212, 191, 0.55);
+    }
+
+    .btn-play.paused {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: var(--erratic-bright);
+    }
+
+    .speed-group {
+      display: inline-flex;
+      background: rgba(11, 15, 23, 0.75);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .speed-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .speed-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .speed-btn.active {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-primary);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    }
+
+    .divider-v {
+      width: 1px;
+      height: 20px;
+      background: var(--border-subtle);
+    }
+
+    .seed-pill {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      background: rgba(11, 15, 23, 0.7);
+      border: 1px solid var(--border-subtle);
+      padding: 5px 8px;
+      border-radius: 7px;
+    }
+
+    .day-progress-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(11, 15, 23, 0.7);
+      border: 1px solid var(--border-subtle);
+      padding: 5px 9px;
+      border-radius: 7px;
+    }
+
+    .day-text {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--text-primary);
+      font-weight: 600;
+      min-width: 78px;
+    }
+
+    .progress-track {
+      width: 64px;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--stable), var(--stable-bright));
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    /* Highlight Safety Stock Toggle */
+    .btn-safety {
+      position: relative;
+      padding: 7px 13px;
+      font-weight: 600;
+      font-size: 0.8rem;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(168, 85, 247, 0.12));
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #FDE68A;
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.12);
+    }
+
+    .btn-safety:hover {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(168, 85, 247, 0.2));
+      border-color: rgba(251, 191, 36, 0.7);
+      box-shadow: 0 0 22px rgba(245, 158, 11, 0.22);
+    }
+
+    .btn-safety.active {
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.3), rgba(245, 158, 11, 0.24));
+      border-color: #C084FC;
+      color: #F5F3FF;
+      box-shadow: 0 0 24px rgba(168, 85, 247, 0.38), inset 0 0 12px rgba(192, 132, 252, 0.2);
+    }
+
+    .safety-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--erratic);
+      box-shadow: 0 0 8px var(--erratic);
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .btn-safety.active .safety-dot {
+      background: #D8B4FE;
+      box-shadow: 0 0 10px #C084FC;
+    }
+
+    /* Main Stage Container */
+    .stage-panel {
+      position: relative;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 13px;
+      overflow: hidden;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.4);
+    }
+
+    .canvas-wrap-main {
+      position: relative;
+      width: 100%;
+      height: 345px;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Compact Dual-Lane Telemetry */
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1px;
+      background: var(--border-subtle);
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .lane-telemetry {
+      background: rgba(11, 15, 23, 0.8);
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .lane-telemetry-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.74rem;
+    }
+
+    .lane-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+
+    .lane-badge .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .lane-badge.stable { color: var(--stable-bright); }
+    .lane-badge.stable .dot { background: var(--stable); box-shadow: 0 0 7px var(--stable); }
+
+    .lane-badge.erratic { color: var(--erratic-bright); }
+    .lane-badge.erratic .dot { background: var(--erratic); box-shadow: 0 0 7px var(--erratic); }
+
+    .policy-tag {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+      padding: 1px 7px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      transition: all 0.25s ease;
+    }
+
+    .policy-tag.boosted {
+      color: #E9D5FF;
+      background: rgba(168, 85, 247, 0.2);
+      border-color: rgba(192, 132, 252, 0.5);
+    }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .kpi-cell {
+      background: rgba(18, 24, 38, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-radius: 7px;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .kpi-label {
+      font-size: 0.66rem;
+      color: var(--text-muted);
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+
+    .kpi-sub {
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .val-good { color: var(--stable-bright); }
+    .val-warn { color: var(--erratic-bright); }
+    .val-danger { color: #F87171; }
+    .val-violet { color: #D8B4FE; }
+
+    /* Bottom Histograms Strip */
+    .hist-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 13px;
+      overflow: hidden;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
+    }
+
+    .hist-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 13px;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hist-header strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .hist-legend {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-line {
+      width: 13px;
+      height: 0;
+      border-top: 2px dashed rgba(241, 245, 249, 0.7);
+    }
+
+    .legend-ghost {
+      width: 11px;
+      height: 8px;
+      border: 1px dashed rgba(148, 163, 184, 0.55);
+      border-radius: 2px;
+    }
+
+    .canvas-wrap-hist {
+      position: relative;
+      width: 100%;
+      height: 152px;
+    }
+
+    /* Day 120 Final Comparison Overlay (Fixed viewport modal) */
+    .summary-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 9, 15, 0.8);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.24s ease;
+      z-index: 40;
+    }
+
+    .summary-overlay.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .summary-card {
+      width: 100%;
+      max-width: 680px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: linear-gradient(180deg, #141C2D 0%, #0E1420 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .summary-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .summary-head h2 {
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .summary-head p {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      margin-top: 3px;
+    }
+
+    .summary-table-wrap {
+      overflow-x: auto;
+    }
+
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+    }
+
+    .summary-table th,
+    .summary-table td {
+      padding: 8px 9px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .summary-table th {
+      font-size: 0.72rem;
+      letter-spacing: 0.02em;
+      color: var(--text-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .summary-table td.num,
+    .summary-table th.num {
+      text-align: right;
+    }
+
+    .summary-table td.num {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .summary-insight {
+      font-size: 0.81rem;
+      line-height: 1.5;
+      color: #E2E8F0;
+      background: rgba(255, 255, 255, 0.04);
+      border-left: 3px solid var(--erratic);
+      padding: 9px 12px;
+      border-radius: 0 8px 8px 0;
+    }
+
+    .summary-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Model & Statistics Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 9, 15, 0.78);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 660px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: #111725;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 16px;
+      padding: 20px 22px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.7);
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      transform: translateY(8px);
+      transition: transform 0.22s ease;
+    }
+
+    .modal-backdrop.open .modal-box {
+      transform: translateY(0);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 11px;
+    }
+
+    .modal-header h2 {
+      font-size: 1.04rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .modal-close {
+      appearance: none;
+      border: 1px solid var(--border-subtle);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 1.05rem;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .modal-close:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .modal-section {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .modal-section h3 {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--stable-bright);
+    }
+
+    .modal-section p {
+      font-size: 0.84rem;
+      line-height: 1.55;
+      color: var(--text-secondary);
+    }
+
+    .modal-section strong {
+      color: var(--text-primary);
+    }
+
+    .formula-box {
+      background: #0B0F17;
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 11px 13px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      line-height: 1.6;
+      color: #E2E8F0;
+      overflow-x: auto;
+    }
+
+    .formula-box .hl-stable { color: var(--stable-bright); }
+    .formula-box .hl-erratic { color: var(--erratic-bright); }
+    .formula-box .hl-violet { color: #D8B4FE; }
+
+    .pmf-mini-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .pmf-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 0.77rem;
+      line-height: 1.5;
+    }
+
+    .pmf-card-title {
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    .pmf-card code {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      display: block;
+      margin-top: 3px;
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 960px) {
+      .telemetry-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .app-shell {
+        padding: 10px 10px 18px;
+        gap: 8px;
+      }
+      .brand-title-row h1 {
+        font-size: 1.05rem;
+      }
+      .control-bar {
+        padding: 8px;
+        gap: 7px;
+      }
+      .control-group {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .btn-safety {
+        width: 100%;
+        justify-content: center;
+      }
+      .progress-track {
+        width: 44px;
+      }
+      .divider-v {
+        display: none;
+      }
+      .canvas-wrap-main {
+        height: 326px;
+      }
+      /* Stacked vertical histograms on portrait mobile */
+      .canvas-wrap-hist {
+        height: 276px;
+      }
+      .kpi-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .pmf-mini-grid {
+        grid-template-columns: 1fr;
+      }
+      .summary-card {
+        padding: 14px 14px;
+      }
+      .summary-table th,
+      .summary-table td {
+        padding: 7px 6px;
+        font-size: 0.74rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Minimal Header -->
+    <header class="topbar">
+      <div class="brand-title-row">
+        <h1>Ortalama Tuzağı</h1>
+        <span class="brand-tag">E[L] = 5,00 gün</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="btnAudioToggle" class="btn btn-audio" type="button" aria-pressed="false" aria-label="Sesi Aç" title="Sesi Aç / Kapat">
+          <svg id="audioIconMuted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+          <svg id="audioIconUnmuted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+        </button>
+        <button id="btnModelInfo" class="btn btn-help" type="button" aria-haspopup="dialog">
+          <span class="help-icon">?</span>
+          <span>Model &amp; İstatistik I</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Ultra-Clean 4-Action Control Bar -->
+    <section class="control-bar" aria-label="Simülasyon Kontrolleri">
+      <div class="control-group">
+        <!-- Action 1: Play / Pause -->
+        <button id="btnPlayPause" class="btn btn-play" type="button">
+          <span id="playIcon">❚❚</span>
+          <span id="playLabel">Duraklat</span>
+        </button>
+
+        <!-- Action 2: Speed Selector -->
+        <div class="speed-group" role="group" aria-label="Simülasyon Hızı">
+          <button class="speed-btn active" data-speed="1" type="button">1x</button>
+          <button class="speed-btn" data-speed="2.5" type="button">2.5x</button>
+          <button class="speed-btn" data-speed="5" type="button">5x</button>
+        </div>
+
+        <span class="divider-v" aria-hidden="true"></span>
+
+        <!-- Action 3: New Scenario + Seed + Day Progress -->
+        <button id="btnNewSeed" class="btn" type="button" title="Yeni rastgele senaryo başlat">
+          <span>↻</span>
+          <span>Yeni Senaryo</span>
+        </button>
+        <span id="seedLabel" class="seed-pill tabular">Seed #42</span>
+        <div class="day-progress-box">
+          <span id="dayLabel" class="day-text tabular">Gün: 0 / 120</span>
+          <div class="progress-track">
+            <div id="dayProgressFill" class="progress-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action 4: Primary Highlight Toggle -->
+      <button id="btnSafetyToggle" class="btn btn-safety" type="button" aria-pressed="false">
+        <span class="safety-dot"></span>
+        <span id="safetyToggleLabel">Emniyet Stoğunu Aç (s: 60 → 94)</span>
+      </button>
+    </section>
+
+    <!-- Primary 60 FPS Simulation Stage -->
+    <main class="stage-panel">
+      <div id="mainCanvasWrap" class="canvas-wrap-main">
+        <canvas id="mainCanvas"></canvas>
+      </div>
+
+      <!-- Compact Dual-Lane Telemetry -->
+      <div class="telemetry-grid">
+        <!-- Lane A Telemetry -->
+        <div class="lane-telemetry">
+          <div class="lane-telemetry-head">
+            <span class="lane-badge stable">
+              <span class="dot"></span>
+              <span>İstikrarlı (σ = 0,50g)</span>
+            </span>
+            <span id="policyTagA" class="policy-tag tabular">s = 60</span>
+          </div>
+          <div class="kpi-row">
+            <div class="kpi-cell">
+              <span class="kpi-label">Servis</span>
+              <span id="kpiServiceA" class="kpi-value val-good tabular">%100,0</span>
+              <span id="kpiFulfilledA" class="kpi-sub tabular">0 / 0</span>
+            </div>
+            <div class="kpi-cell">
+              <span class="kpi-label">Kayıp</span>
+              <span id="kpiLostA" class="kpi-value tabular">0 kutu</span>
+              <span id="kpiLostCostA" class="kpi-sub tabular">0 TL</span>
+            </div>
+            <div class="kpi-cell">
+              <span class="kpi-label">Ort. Stok</span>
+              <span id="kpiAvgStockA" class="kpi-value tabular">80,0</span>
+              <span id="kpiCapitalA" class="kpi-sub tabular">8.000 TL</span>
+            </div>
+            <div class="kpi-cell">
+              <span class="kpi-label">Ort. Teslim</span>
+              <span id="kpiLeadA" class="kpi-value tabular">—</span>
+              <span id="kpiDeliveriesA" class="kpi-sub tabular">0 teslimat</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Lane B Telemetry -->
+        <div class="lane-telemetry">
+          <div class="lane-telemetry-head">
+            <span class="lane-badge erratic">
+              <span class="dot"></span>
+              <span>Düzensiz (σ = 2,59g)</span>
+            </span>
+            <span id="policyTagB" class="policy-tag tabular">s = 60</span>
+          </div>
+          <div class="kpi-row">
+            <div class="kpi-cell">
+              <span class="kpi-label">Servis</span>
+              <span id="kpiServiceB" class="kpi-value val-warn tabular">%100,0</span>
+              <span id="kpiFulfilledB" class="kpi-sub tabular">0 / 0</span>
+            </div>
+            <div class="kpi-cell">
+              <span class="kpi-label">Kayıp</span>
+              <span id="kpiLostB" class="kpi-value tabular">0 kutu</span>
+              <span id="kpiLostCostB" class="kpi-sub tabular">0 TL</span>
+            </div>
+            <div class="kpi-cell">
+              <span class="kpi-label">Ort. Stok</span>
+              <span id="kpiAvgStockB" class="kpi-value tabular">80,0</span>
+              <span id="kpiCapitalB" class="kpi-sub tabular">8.000 TL</span>
+            </div>
+            <div class="kpi-cell">
+              <span class="kpi-label">Ort. Teslim</span>
+              <span id="kpiLeadB" class="kpi-value tabular">—</span>
+              <span id="kpiDeliveriesB" class="kpi-sub tabular">0 teslimat</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Live Delivery-Time Histograms -->
+    <section class="hist-panel" aria-label="Teslimat Süresi Dağılımları">
+      <div class="hist-header">
+        <strong>Teslimat Dağılımı (1–10 gün)</strong>
+        <div class="hist-legend">
+          <span class="legend-item"><span class="legend-line"></span> 5,00g</span>
+          <span class="legend-item"><span class="legend-ghost"></span> PMF</span>
+        </div>
+      </div>
+      <div id="histCanvasWrap" class="canvas-wrap-hist">
+        <canvas id="histCanvas"></canvas>
+      </div>
+    </section>
+  </div>
+
+  <!-- Day 120 Final Comparison Overlay (Fixed viewport modal) -->
+  <div id="summaryOverlay" class="summary-overlay" role="dialog" aria-modal="true" aria-label="120 Günlük Simülasyon Özeti">
+    <div class="summary-card">
+      <div class="summary-head">
+        <div>
+          <h2>120 Gün Bilançosu</h2>
+          <p>Ortak müşteri talebi: <strong id="sumTotalDemand" class="tabular">0</strong> kutu</p>
+        </div>
+        <button id="btnCloseSummary" class="modal-close" type="button" aria-label="Özeti kapat">×</button>
+      </div>
+
+      <div class="summary-table-wrap">
+        <table class="summary-table">
+          <thead>
+            <tr>
+              <th>Gösterge</th>
+              <th class="num" style="color: var(--stable-bright);">İstikrarlı (σ = 0,50g)</th>
+              <th class="num" style="color: var(--erratic-bright);">Düzensiz (σ = 2,59g)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Politika</td>
+              <td id="sumPolicyA" class="num tabular">s = 60, Q = 60</td>
+              <td id="sumPolicyB" class="num tabular">s = 60, Q = 60</td>
+            </tr>
+            <tr>
+              <td>Ort. Teslim Süresi</td>
+              <td id="sumLeadA" class="num tabular">5,00 gün</td>
+              <td id="sumLeadB" class="num tabular">5,00 gün</td>
+            </tr>
+            <tr>
+              <td>Servis Düzeyi</td>
+              <td id="sumServiceA" class="num tabular">%100,0</td>
+              <td id="sumServiceB" class="num tabular">%85,0</td>
+            </tr>
+            <tr>
+              <td>Kaçırılan Satış</td>
+              <td id="sumLostA" class="num tabular">0 kutu</td>
+              <td id="sumLostB" class="num tabular">0 kutu</td>
+            </tr>
+            <tr>
+              <td>Ort. Stok &amp; Sermaye</td>
+              <td id="sumStockA" class="num tabular">0 kutu (0 TL)</td>
+              <td id="sumStockB" class="num tabular">0 kutu (0 TL)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="summaryInsight" class="summary-insight"></div>
+
+      <div class="summary-actions">
+        <button id="btnSummaryToggleSafety" class="btn btn-safety" type="button">
+          <span class="safety-dot"></span>
+          <span id="summarySafetyBtnText">Aynı Seed'de Emniyet Stoğunu Aç (s → 94)</span>
+        </button>
+        <button id="btnSummaryReplay" class="btn" type="button">↺ Tekrar</button>
+        <button id="btnSummaryNewSeed" class="btn" type="button">↻ Yeni Senaryo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Model & Statistics Modal -->
+  <div id="modelModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="modalTitle">Model, Olasılık Dağılımları &amp; İstatistik I</h2>
+        <button id="btnCloseModal" class="modal-close" type="button" aria-label="Kapat">×</button>
+      </div>
+
+      <div class="modal-section">
+        <h3>Neden Ortalama Tek Başına Yetmez? (Ortalama Tuzağı)</h3>
+        <p>
+          İki tedarikçinin ortalama teslim süresi birebir aynı (<strong>5,00 gün</strong>) olsa bile stok sistemleri doğrusal değildir: kamyonun <strong>3 gün erken</strong> gelmesi depoda ekstra yer ve sermaye işgal eder; ancak <strong>3 gün geç</strong> gelmesi rafı kurutup <strong>kalıcı satış kaybına</strong> yol açar. Kararları yalnızca ortalamaya göre kurmak kuyruk riskini gizler.
+        </p>
+      </div>
+
+      <div class="modal-section">
+        <h3>Kesin Tedarik Süresi Dağılımları (İkisi de Tam 5,00 Gün)</h3>
+        <div class="pmf-mini-grid">
+          <div class="pmf-card">
+            <div class="pmf-card-title" style="color: var(--stable-bright);">Üst Şerit · İstikrarlı Tedarikçi</div>
+            <div>E[L<sub>A</sub>] = <strong>5,00 gün</strong> · Var(L<sub>A</sub>) = <strong>0,25</strong> · σ<sub>A</sub> = <strong>0,50 gün</strong></div>
+            <code>4g: %12,5 · 5g: %75,0 · 6g: %12,5</code>
+          </div>
+          <div class="pmf-card">
+            <div class="pmf-card-title" style="color: var(--erratic-bright);">Alt Şerit · Düzensiz Tedarikçi</div>
+            <div>E[L<sub>B</sub>] = <strong>5,00 gün</strong> · Var(L<sub>B</sub>) = <strong>6,70</strong> · σ<sub>B</sub> = <strong>2,59 gün</strong></div>
+            <code>2g:%21 · 3g:%16 · 4g:%12 · 5g:%17 · 6g:%6 · 7g:%6 · 8g:%7 · 9g:%7 · 10g:%8</code>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-section">
+        <h3>Stok Kontrol Politikası (s, Q) &amp; Birleşik Emniyet Stoğu</h3>
+        <div class="formula-box">
+          <div>Günlük Müşteri Talebi (CRN — İki şeritte birebir aynı):</div>
+          <div>  d<sub>t</sub> ~ Normal(μ<sub>d</sub> = 10, σ<sub>d</sub> = 1,5), yuvarlanmış, d<sub>t</sub> ∈ [5, 15]</div>
+          <br />
+          <div>Envanter Pozisyonu &amp; Panik Siparişi Koruması:</div>
+          <div>  IP = Eldeki Stok (onHand) + Yoldaki Sipariş (onOrderQty)</div>
+          <div>  Gün sonu IP ≤ s ise Q = 60 kutuluk tek kamyon yola çıkar (Kayıp Satış modeli).</div>
+          <br />
+          <div>Birleşik Talep + Teslim Süresi Varyansı ile Emniyet Stoğu (%95 çevrim servisi, z = 1,65):</div>
+          <div>  SS = ⌈ z · √( μ<sub>L</sub>·σ<sub>d</sub>² + μ<sub>d</sub>²·σ<sub>L</sub>² ) ⌉</div>
+          <div class="hl-stable">  Üst Şerit (Mod 1 &amp; 2): s<sub>A</sub> = 60  (Beklenen 50 + tampon 10)</div>
+          <div class="hl-erratic">  Alt Şerit (Mod 1 — Naif): s<sub>B</sub> = 60  (Yalnızca ortalamaya güvenen plan)</div>
+          <div class="hl-violet">  Alt Şerit (Mod 2 — Stokastik): SS<sub>B</sub> = ⌈ 1,65 · √(5·1,5² + 10²·2,59²) ⌉ = 44 ⇒ s<sub>B</sub> = 50 + 44 = 94</div>
+        </div>
+      </div>
+
+      <div class="modal-section">
+        <h3>Finansal Birimler &amp; Deterministik Doğrulama</h3>
+        <p>
+          Birim ürün maliyeti <strong>100 TL/kutu</strong> kabul edilir. Her iki depo <strong>80 kutu</strong> başlangıç stoğuyla başlar ve <strong>Mulberry32 PRNG</strong> + <strong>Ortak Rastgele Sayılar (CRN)</strong> sayesinde aynı senaryoda birebir aynı müşteri talebiyle karşılaşır. Geliştirici konsolundan <code>window.runSelfCheck()</code> çağırarak teorik ortalamaların tam <code>5,00</code> olduğunu ve kütle dengesinin bozulmadığını doğrulayabilirsiniz.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 0. SMOOTH WEB AUDIO ENGINE (Zero-dependency, Sine/Triangle + Lowpass Only)
+      // =========================================================================
+      const soundEngine = (() => {
+        const BASE_MASTER_GAIN = 0.12;
+        const DELIVERY_THROTTLE_MS = 130;
+        const STOCKOUT_THROTTLE_MS = 160;
+
+        let muted = true;
+        let currentSpeed = 1;
+        let audioCtx = null;
+        let masterFilter = null;
+        let masterGain = null;
+        let lastDeliveryMs = 0;
+        let lastStockoutMs = 0;
+
+        function ensureContext() {
+          if (audioCtx) return audioCtx;
+          const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtxClass) return null;
+          try {
+            audioCtx = new AudioCtxClass();
+            masterFilter = audioCtx.createBiquadFilter();
+            masterFilter.type = 'lowpass';
+            masterFilter.frequency.value = 1150;
+            masterFilter.Q.value = 0.7;
+
+            masterGain = audioCtx.createGain();
+            masterGain.gain.value = currentSpeed >= 5 ? BASE_MASTER_GAIN * 0.75 : BASE_MASTER_GAIN;
+
+            masterFilter.connect(masterGain);
+            masterGain.connect(audioCtx.destination);
+            return audioCtx;
+          } catch (_) {
+            return null;
+          }
+        }
+
+        function updateSpeedGain(speed) {
+          currentSpeed = speed;
+          if (!audioCtx || !masterGain) return;
+          const target = currentSpeed >= 5 ? BASE_MASTER_GAIN * 0.75 : BASE_MASTER_GAIN;
+          const now = audioCtx.currentTime;
+          masterGain.gain.cancelScheduledValues(now);
+          masterGain.gain.setTargetAtTime(target, now, 0.03);
+        }
+
+        function toggleMute() {
+          muted = !muted;
+          if (!muted) {
+            const ctx = ensureContext();
+            if (ctx && ctx.state === 'suspended') {
+              ctx.resume().catch(() => {});
+            }
+            updateSpeedGain(currentSpeed);
+            playClick();
+          }
+          return muted;
+        }
+
+        function isReady() {
+          if (muted) return false;
+          const ctx = ensureContext();
+          if (!ctx) return false;
+          if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+          }
+          return true;
+        }
+
+        function scheduleTone({
+          type,
+          freqStart,
+          freqEnd = null,
+          freqRampSec = null,
+          delaySec = 0,
+          attackSec = 0.007,
+          durationSec = 0.085,
+          peakGain = 0.85,
+          lowpassHz = null
+        }) {
+          const ctx = audioCtx;
+          if (!ctx || !masterFilter) return;
+
+          const start = ctx.currentTime + delaySec;
+          const end = start + durationSec;
+
+          const osc = ctx.createOscillator();
+          osc.type = type; // strictly 'sine' or 'triangle'
+          osc.frequency.setValueAtTime(freqStart, start);
+          if (freqEnd !== null && freqEnd > 0) {
+            osc.frequency.exponentialRampToValueAtTime(freqEnd, start + (freqRampSec || durationSec * 0.85));
+          }
+
+          const env = ctx.createGain();
+          env.gain.setValueAtTime(0.0001, start);
+          env.gain.linearRampToValueAtTime(peakGain, start + attackSec);
+          env.gain.exponentialRampToValueAtTime(0.0001, end);
+
+          let tailNode = osc;
+          let voiceFilter = null;
+          if (lowpassHz !== null) {
+            voiceFilter = ctx.createBiquadFilter();
+            voiceFilter.type = 'lowpass';
+            voiceFilter.frequency.setValueAtTime(lowpassHz, start);
+            voiceFilter.Q.value = 0.8;
+            osc.connect(voiceFilter);
+            tailNode = voiceFilter;
+          }
+
+          tailNode.connect(env);
+          env.connect(masterFilter);
+
+          osc.onended = () => {
+            try {
+              osc.disconnect();
+              if (voiceFilter) voiceFilter.disconnect();
+              env.disconnect();
+            } catch (_) {}
+          };
+
+          osc.start(start);
+          osc.stop(end + 0.015);
+        }
+
+        // 1. Truck Delivery (Soft wooden/marimba pop, 70-90 ms, throttled 130 ms)
+        function playDelivery(laneId) {
+          if (!isReady()) return;
+          const nowMs = performance.now();
+          if (nowMs - lastDeliveryMs < DELIVERY_THROTTLE_MS) return;
+          lastDeliveryMs = nowMs;
+
+          if (laneId === 'A') {
+            // Stable lane: clean bright marimba pop (523 Hz -> 659 Hz soft sine)
+            scheduleTone({
+              type: 'sine',
+              freqStart: 523.25,
+              freqEnd: 659.25,
+              freqRampSec: 0.045,
+              attackSec: 0.006,
+              durationSec: 0.082,
+              peakGain: 0.82
+            });
+          } else {
+            // Erratic lane: warmer/fuller tone (392 Hz soft triangle + lowpass)
+            scheduleTone({
+              type: 'triangle',
+              freqStart: 392.0,
+              attackSec: 0.007,
+              durationSec: 0.088,
+              peakGain: 0.78,
+              lowpassHz: 760
+            });
+          }
+        }
+
+        // 2. Stockout (Muffled low-freq bass warning, 110 ms, throttled 160 ms)
+        function playStockout() {
+          if (!isReady()) return;
+          const nowMs = performance.now();
+          if (nowMs - lastStockoutMs < STOCKOUT_THROTTLE_MS) return;
+          lastStockoutMs = nowMs;
+
+          scheduleTone({
+            type: 'sine',
+            freqStart: 150,
+            freqEnd: 90,
+            freqRampSec: 0.095,
+            attackSec: 0.008,
+            durationSec: 0.11,
+            peakGain: 0.95,
+            lowpassHz: 350
+          });
+        }
+
+        // 3a. UI Micro-Click (25-35 ms, ~850 Hz soft sine)
+        function playClick() {
+          if (!isReady()) return;
+          scheduleTone({
+            type: 'sine',
+            freqStart: 850,
+            attackSec: 0.005,
+            durationSec: 0.03,
+            peakGain: 0.48
+          });
+        }
+
+        // 3b. Safety Stock Enabled (Two-note soft rising confirmation: 440 Hz -> 587 Hz)
+        function playSafetyEnable() {
+          if (!isReady()) return;
+          scheduleTone({
+            type: 'sine',
+            freqStart: 440,
+            delaySec: 0,
+            attackSec: 0.007,
+            durationSec: 0.13,
+            peakGain: 0.72
+          });
+          scheduleTone({
+            type: 'sine',
+            freqStart: 587.33,
+            delaySec: 0.065,
+            attackSec: 0.007,
+            durationSec: 0.17,
+            peakGain: 0.76
+          });
+        }
+
+        // 4. Day 120 Summary Chord (Calm airy two-note chord: 523 Hz & 784 Hz, ~260 ms)
+        function playSummaryChord() {
+          if (!isReady()) return;
+          scheduleTone({
+            type: 'sine',
+            freqStart: 523.25,
+            delaySec: 0,
+            attackSec: 0.01,
+            durationSec: 0.26,
+            peakGain: 0.65
+          });
+          scheduleTone({
+            type: 'sine',
+            freqStart: 783.99,
+            delaySec: 0.025,
+            attackSec: 0.01,
+            durationSec: 0.26,
+            peakGain: 0.58
+          });
+        }
+
+        return {
+          isMuted: () => muted,
+          toggleMute,
+          updateSpeedGain,
+          playDelivery,
+          playStockout,
+          playClick,
+          playSafetyEnable,
+          playSummaryChord
+        };
+      })();
+
+      // =========================================================================
+      // 1. EXACT MATHEMATICAL CONSTANTS & DETERMINISTIC PRNG (MULBERRY32 + CRN)
+      // =========================================================================
+      const MAX_DAYS = 120;
+      const INITIAL_STOCK = 80;
+      const ORDER_QTY = 60;
+      const UNIT_COST_TL = 100;
+      const OVERFLOW_THRESHOLD = 95;
+      const BASE_S = 60;
+
+      const DEMAND_MEAN = 10;
+      const DEMAND_SD = 1.5;
+      const LEAD_MEAN = 5.0;
+      const LEAD_SD_ERRATIC_FORMULA = 2.59;
+      const Z_SCORE = 1.65;
+      const SAFETY_STOCK_B = Math.ceil(
+        Z_SCORE * Math.sqrt(
+          LEAD_MEAN * DEMAND_SD * DEMAND_SD +
+          DEMAND_MEAN * DEMAND_MEAN * LEAD_SD_ERRATIC_FORMULA * LEAD_SD_ERRATIC_FORMULA
+        )
+      ); // 44
+      const BOOSTED_S_B = Math.round(LEAD_MEAN * DEMAND_MEAN) + SAFETY_STOCK_B; // 94
+
+      const PMF_STABLE = [
+        { days: 4, p: 0.125 },
+        { days: 5, p: 0.750 },
+        { days: 6, p: 0.125 }
+      ];
+
+      const PMF_ERRATIC = [
+        { days: 2, p: 0.21 },
+        { days: 3, p: 0.16 },
+        { days: 4, p: 0.12 },
+        { days: 5, p: 0.17 },
+        { days: 6, p: 0.06 },
+        { days: 7, p: 0.06 },
+        { days: 8, p: 0.07 },
+        { days: 9, p: 0.07 },
+        { days: 10, p: 0.08 }
+      ];
+
+      const BASE_SECONDS_PER_DAY = 0.85;
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function sampleDemand(rng) {
+        let u1 = rng();
+        const u2 = rng();
+        while (u1 <= 1e-12) u1 = rng();
+        const z = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+        const val = Math.round(DEMAND_MEAN + DEMAND_SD * z);
+        return Math.max(5, Math.min(15, val));
+      }
+
+      function samplePMF(pmf, rng) {
+        const r = rng();
+        let acc = 0;
+        for (let i = 0; i < pmf.length; i++) {
+          acc += pmf[i].p;
+          if (r < acc) return pmf[i].days;
+        }
+        return pmf[pmf.length - 1].days;
+      }
+
+      function computePMFStats(pmf) {
+        let probSum = 0;
+        let mean = 0;
+        for (const item of pmf) {
+          probSum += item.p;
+          mean += item.days * item.p;
+        }
+        let variance = 0;
+        for (const item of pmf) {
+          variance += item.p * Math.pow(item.days - mean, 2);
+        }
+        return { probSum, mean, variance, sd: Math.sqrt(variance) };
+      }
+
+      // =========================================================================
+      // 2. SIMULATION STATE & LANE ENGINE
+      // =========================================================================
+      function createLaneState(config) {
+        return {
+          id: config.id,
+          name: config.name,
+          sigmaLabel: config.sigmaLabel,
+          pmf: config.pmf,
+          color: config.color,
+          brightColor: config.brightColor,
+          s: config.s,
+          q: ORDER_QTY,
+
+          initialStock: INITIAL_STOCK,
+          onHand: INITIAL_STOCK,
+          onOrderQty: 0,
+          totalReceived: 0,
+          totalDemand: 0,
+          totalFulfilled: 0,
+          totalLostSales: 0,
+          cumOnHand: 0,
+          daysRecorded: 0,
+
+          deliveredCount: 0,
+          deliveredLeadSum: 0,
+          histCounts: new Array(11).fill(0),
+          histDisplay: new Array(11).fill(0),
+
+          trucks: [],
+          dockPulses: [],
+          stockoutRipples: [],
+          floatTexts: [],
+          particles: [],
+          shelfBounce: 0,
+          shelfFlash: 0,
+          stockoutFlash: 0,
+          customerPulse: 0,
+
+          rngLead: mulberry32((config.seed ^ config.streamSalt) >>> 0),
+          nextTruckId: 1
+        };
+      }
+
+      const state = {
+        seed: 42,
+        safetyMode: false,
+        playing: true,
+        speedMultiplier: 1,
+        simTime: 0,
+        completedDays: 0,
+        finished: false,
+        lastDailyDemand: null,
+        dailyDemandSequence: [],
+        laneA: null,
+        laneB: null
+      };
+
+      function buildDailyDemands(seed) {
+        const rngDemand = mulberry32((seed ^ 0x9E3779B9) >>> 0);
+        const arr = new Array(MAX_DAYS + 1);
+        arr[0] = 0;
+        for (let d = 1; d <= MAX_DAYS; d++) {
+          arr[d] = sampleDemand(rngDemand);
+        }
+        return arr;
+      }
+
+      function initSimulation(seed, safetyMode, autoPlay = true) {
+        state.seed = seed;
+        state.safetyMode = safetyMode;
+        state.simTime = 0;
+        state.completedDays = 0;
+        state.finished = false;
+        state.lastDailyDemand = null;
+        state.playing = autoPlay;
+        state.dailyDemandSequence = buildDailyDemands(seed);
+
+        state.laneA = createLaneState({
+          id: 'A',
+          name: 'İSTİKRARLI',
+          sigmaLabel: 'σ = 0,50g',
+          pmf: PMF_STABLE,
+          color: '#10B981',
+          brightColor: '#2DD4BF',
+          s: BASE_S,
+          seed,
+          streamSalt: 0x85EBCA6B
+        });
+
+        state.laneB = createLaneState({
+          id: 'B',
+          name: 'DÜZENSİZ',
+          sigmaLabel: 'σ = 2,59g',
+          pmf: PMF_ERRATIC,
+          color: '#F59E0B',
+          brightColor: '#FBBF24',
+          s: safetyMode ? BOOSTED_S_B : BASE_S,
+          seed,
+          streamSalt: 0xC2B2AE35
+        });
+
+        hideSummaryOverlay();
+        syncControlsUI();
+        updateTelemetryUI();
+      }
+
+      function stepLaneDay(lane, dayIndex, demandToday, emitAudio = false) {
+        // 1. Arrive trucks scheduled for today
+        const remainingTrucks = [];
+        let arrivedAny = false;
+        for (let i = 0; i < lane.trucks.length; i++) {
+          const truck = lane.trucks[i];
+          if (truck.arrivalDay <= dayIndex) {
+            arrivedAny = true;
+            lane.onHand += truck.qty;
+            lane.totalReceived += truck.qty;
+            lane.onOrderQty -= truck.qty;
+
+            lane.deliveredCount += 1;
+            lane.deliveredLeadSum += truck.leadTime;
+            lane.histCounts[truck.leadTime] += 1;
+
+            lane.shelfBounce = 1.0;
+            lane.shelfFlash = 1.0;
+            lane.floatTexts.push({
+              type: 'arrival',
+              text: `+${truck.qty}`,
+              age: 0,
+              duration: 1.15,
+              color: lane.onHand > OVERFLOW_THRESHOLD ? '#D8B4FE' : lane.brightColor
+            });
+          } else {
+            remainingTrucks.push(truck);
+          }
+        }
+        lane.trucks = remainingTrucks;
+
+        if (emitAudio && arrivedAny) {
+          soundEngine.playDelivery(lane.id);
+        }
+
+        // 2. Apply shared CRN customer demand (Lost Sales policy)
+        lane.totalDemand += demandToday;
+        const fulfilled = Math.min(lane.onHand, demandToday);
+        const lost = demandToday - fulfilled;
+
+        lane.onHand -= fulfilled;
+        lane.totalFulfilled += fulfilled;
+        lane.totalLostSales += lost;
+
+        if (fulfilled > 0) {
+          const count = Math.max(2, Math.min(6, Math.round(fulfilled / 2.2)));
+          for (let p = 0; p < count; p++) {
+            lane.particles.push({
+              age: -p * 0.045,
+              duration: 0.42 + (p % 3) * 0.06,
+              arcOffset: (p - (count - 1) / 2) * 10
+            });
+          }
+          lane.customerPulse = 1.0;
+        }
+
+        if (lost > 0) {
+          lane.stockoutFlash = 1.0;
+          lane.stockoutRipples.push({ age: 0, duration: 0.95 });
+          lane.floatTexts.push({
+            type: 'stockout',
+            text: `-${lost}`,
+            age: 0,
+            duration: 1.35,
+            color: '#F87171'
+          });
+          if (emitAudio) {
+            soundEngine.playStockout();
+          }
+        }
+
+        // 3. Record end-of-day stock
+        lane.cumOnHand += lane.onHand;
+        lane.daysRecorded += 1;
+
+        // 4. (s, Q) Inventory Position reorder check (panic-order protected)
+        let ip = lane.onHand + lane.onOrderQty;
+        while (ip <= lane.s) {
+          const leadTime = samplePMF(lane.pmf, lane.rngLead);
+          lane.trucks.push({
+            id: lane.nextTruckId++,
+            departTime: dayIndex,
+            arrivalDay: dayIndex + leadTime,
+            leadTime,
+            qty: lane.q
+          });
+          lane.onOrderQty += lane.q;
+          ip += lane.q;
+
+          lane.dockPulses.push({ age: 0, duration: 0.8 });
+          lane.floatTexts.push({
+            type: 'dispatch',
+            text: `+${lane.q}`,
+            age: 0,
+            duration: 0.95,
+            color: lane.brightColor
+          });
+        }
+      }
+
+      function advanceSimulation(dtReal) {
+        const fxDt = Math.min(dtReal, 0.05);
+        updateLaneFX(state.laneA, fxDt);
+        updateLaneFX(state.laneB, fxDt);
+
+        if (!state.playing || state.finished) return;
+
+        const daysPerSec = state.speedMultiplier / BASE_SECONDS_PER_DAY;
+        state.simTime = Math.min(MAX_DAYS, state.simTime + fxDt * daysPerSec);
+
+        const targetDay = Math.floor(state.simTime);
+        let stepped = false;
+        while (state.completedDays < targetDay && state.completedDays < MAX_DAYS) {
+          state.completedDays += 1;
+          const demandToday = state.dailyDemandSequence[state.completedDays];
+          state.lastDailyDemand = demandToday;
+          stepLaneDay(state.laneA, state.completedDays, demandToday, true);
+          stepLaneDay(state.laneB, state.completedDays, demandToday, true);
+          stepped = true;
+        }
+
+        if (stepped) {
+          updateTelemetryUI();
+        }
+
+        if (state.completedDays >= MAX_DAYS && !state.finished) {
+          state.finished = true;
+          state.playing = false;
+          syncControlsUI();
+          updateTelemetryUI();
+          showSummaryOverlay();
+        }
+      }
+
+      function updateLaneFX(lane, dt) {
+        for (let d = 1; d <= 10; d++) {
+          const diff = lane.histCounts[d] - lane.histDisplay[d];
+          lane.histDisplay[d] += diff * Math.min(1, dt * 10);
+        }
+
+        lane.shelfBounce = Math.max(0, lane.shelfBounce - dt * 1.9);
+        lane.shelfFlash = Math.max(0, lane.shelfFlash - dt * 2.4);
+        lane.stockoutFlash = Math.max(0, lane.stockoutFlash - dt * 1.8);
+        lane.customerPulse = Math.max(0, lane.customerPulse - dt * 2.8);
+
+        for (let i = lane.dockPulses.length - 1; i >= 0; i--) {
+          lane.dockPulses[i].age += dt;
+          if (lane.dockPulses[i].age >= lane.dockPulses[i].duration) lane.dockPulses.splice(i, 1);
+        }
+
+        for (let i = lane.stockoutRipples.length - 1; i >= 0; i--) {
+          lane.stockoutRipples[i].age += dt;
+          if (lane.stockoutRipples[i].age >= lane.stockoutRipples[i].duration) lane.stockoutRipples.splice(i, 1);
+        }
+
+        for (let i = lane.floatTexts.length - 1; i >= 0; i--) {
+          lane.floatTexts[i].age += dt;
+          if (lane.floatTexts[i].age >= lane.floatTexts[i].duration) lane.floatTexts.splice(i, 1);
+        }
+
+        for (let i = lane.particles.length - 1; i >= 0; i--) {
+          lane.particles[i].age += dt;
+          if (lane.particles[i].age >= lane.particles[i].duration) lane.particles.splice(i, 1);
+        }
+      }
+
+      // =========================================================================
+      // 3. FORMATTERS & DOM TELEMETRY
+      // =========================================================================
+      const fmtInt = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 });
+      const fmtDec1 = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      const fmtDec2 = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      const dom = {
+        btnAudioToggle: document.getElementById('btnAudioToggle'),
+        audioIconMuted: document.getElementById('audioIconMuted'),
+        audioIconUnmuted: document.getElementById('audioIconUnmuted'),
+
+        btnPlayPause: document.getElementById('btnPlayPause'),
+        playIcon: document.getElementById('playIcon'),
+        playLabel: document.getElementById('playLabel'),
+        speedBtns: Array.from(document.querySelectorAll('.speed-btn')),
+        btnNewSeed: document.getElementById('btnNewSeed'),
+        seedLabel: document.getElementById('seedLabel'),
+        dayLabel: document.getElementById('dayLabel'),
+        dayProgressFill: document.getElementById('dayProgressFill'),
+        btnSafetyToggle: document.getElementById('btnSafetyToggle'),
+        safetyToggleLabel: document.getElementById('safetyToggleLabel'),
+
+        policyTagA: document.getElementById('policyTagA'),
+        policyTagB: document.getElementById('policyTagB'),
+
+        kpiServiceA: document.getElementById('kpiServiceA'),
+        kpiFulfilledA: document.getElementById('kpiFulfilledA'),
+        kpiLostA: document.getElementById('kpiLostA'),
+        kpiLostCostA: document.getElementById('kpiLostCostA'),
+        kpiAvgStockA: document.getElementById('kpiAvgStockA'),
+        kpiCapitalA: document.getElementById('kpiCapitalA'),
+        kpiLeadA: document.getElementById('kpiLeadA'),
+        kpiDeliveriesA: document.getElementById('kpiDeliveriesA'),
+
+        kpiServiceB: document.getElementById('kpiServiceB'),
+        kpiFulfilledB: document.getElementById('kpiFulfilledB'),
+        kpiLostB: document.getElementById('kpiLostB'),
+        kpiLostCostB: document.getElementById('kpiLostCostB'),
+        kpiAvgStockB: document.getElementById('kpiAvgStockB'),
+        kpiCapitalB: document.getElementById('kpiCapitalB'),
+        kpiLeadB: document.getElementById('kpiLeadB'),
+        kpiDeliveriesB: document.getElementById('kpiDeliveriesB'),
+
+        summaryOverlay: document.getElementById('summaryOverlay'),
+        sumTotalDemand: document.getElementById('sumTotalDemand'),
+        sumPolicyA: document.getElementById('sumPolicyA'),
+        sumPolicyB: document.getElementById('sumPolicyB'),
+        sumLeadA: document.getElementById('sumLeadA'),
+        sumLeadB: document.getElementById('sumLeadB'),
+        sumServiceA: document.getElementById('sumServiceA'),
+        sumServiceB: document.getElementById('sumServiceB'),
+        sumLostA: document.getElementById('sumLostA'),
+        sumLostB: document.getElementById('sumLostB'),
+        sumStockA: document.getElementById('sumStockA'),
+        sumStockB: document.getElementById('sumStockB'),
+        summaryInsight: document.getElementById('summaryInsight'),
+        btnCloseSummary: document.getElementById('btnCloseSummary'),
+        btnSummaryToggleSafety: document.getElementById('btnSummaryToggleSafety'),
+        summarySafetyBtnText: document.getElementById('summarySafetyBtnText'),
+        btnSummaryReplay: document.getElementById('btnSummaryReplay'),
+        btnSummaryNewSeed: document.getElementById('btnSummaryNewSeed'),
+
+        btnModelInfo: document.getElementById('btnModelInfo'),
+        modelModal: document.getElementById('modelModal'),
+        btnCloseModal: document.getElementById('btnCloseModal')
+      };
+
+      function getLaneMetrics(lane) {
+        const servicePct = lane.totalDemand > 0 ? (lane.totalFulfilled / lane.totalDemand) * 100 : 100;
+        const avgStock = lane.daysRecorded > 0 ? lane.cumOnHand / lane.daysRecorded : lane.initialStock;
+        const tiedCapital = avgStock * UNIT_COST_TL;
+        const lostRevenue = lane.totalLostSales * UNIT_COST_TL;
+        const avgLead = lane.deliveredCount > 0 ? lane.deliveredLeadSum / lane.deliveredCount : null;
+        return { servicePct, avgStock, tiedCapital, lostRevenue, avgLead };
+      }
+
+      function syncControlsUI() {
+        dom.seedLabel.textContent = `Seed #${state.seed}`;
+        dom.dayLabel.textContent = `Gün: ${state.completedDays} / ${MAX_DAYS}`;
+        dom.dayProgressFill.style.width = `${(state.completedDays / MAX_DAYS) * 100}%`;
+
+        if (state.finished) {
+          dom.playIcon.textContent = '↺';
+          dom.playLabel.textContent = 'Tekrar';
+          dom.btnPlayPause.classList.add('paused');
+        } else if (state.playing) {
+          dom.playIcon.textContent = '❚❚';
+          dom.playLabel.textContent = 'Duraklat';
+          dom.btnPlayPause.classList.remove('paused');
+        } else {
+          dom.playIcon.textContent = '▶';
+          dom.playLabel.textContent = 'Oynat';
+          dom.btnPlayPause.classList.add('paused');
+        }
+
+        dom.btnSafetyToggle.classList.toggle('active', state.safetyMode);
+        dom.btnSafetyToggle.setAttribute('aria-pressed', String(state.safetyMode));
+        dom.safetyToggleLabel.textContent = state.safetyMode
+          ? `Emniyet Stoğu Açık (s: ${BOOSTED_S_B})`
+          : `Emniyet Stoğunu Aç (s: ${BASE_S} → ${BOOSTED_S_B})`;
+
+        dom.policyTagA.textContent = `s = ${state.laneA.s}`;
+        dom.policyTagB.textContent = state.safetyMode
+          ? `s = ${state.laneB.s} (+${SAFETY_STOCK_B} SS)`
+          : `s = ${state.laneB.s} (Naif)`;
+        dom.policyTagB.classList.toggle('boosted', state.safetyMode);
+
+        dom.speedBtns.forEach(btn => {
+          btn.classList.toggle('active', Number(btn.dataset.speed) === state.speedMultiplier);
+        });
+      }
+
+      function updateTelemetryUI() {
+        dom.dayLabel.textContent = `Gün: ${state.completedDays} / ${MAX_DAYS}`;
+        dom.dayProgressFill.style.width = `${(state.completedDays / MAX_DAYS) * 100}%`;
+
+        const mA = getLaneMetrics(state.laneA);
+        const mB = getLaneMetrics(state.laneB);
+
+        // Lane A
+        dom.kpiServiceA.textContent = `%${fmtDec1.format(mA.servicePct)}`;
+        dom.kpiServiceA.className = `kpi-value tabular ${mA.servicePct >= 97 ? 'val-good' : mA.servicePct >= 90 ? 'val-warn' : 'val-danger'}`;
+        dom.kpiFulfilledA.textContent = `${fmtInt.format(state.laneA.totalFulfilled)} / ${fmtInt.format(state.laneA.totalDemand)}`;
+
+        dom.kpiLostA.textContent = `${fmtInt.format(state.laneA.totalLostSales)} kutu`;
+        dom.kpiLostA.className = `kpi-value tabular ${state.laneA.totalLostSales > 0 ? 'val-danger' : ''}`;
+        dom.kpiLostCostA.textContent = `${fmtInt.format(mA.lostRevenue)} TL`;
+
+        dom.kpiAvgStockA.textContent = `${fmtDec1.format(mA.avgStock)}`;
+        dom.kpiCapitalA.textContent = `${fmtInt.format(Math.round(mA.tiedCapital))} TL`;
+
+        dom.kpiLeadA.textContent = mA.avgLead !== null ? `${fmtDec2.format(mA.avgLead)}g` : '—';
+        dom.kpiDeliveriesA.textContent = `${state.laneA.deliveredCount} teslimat`;
+
+        // Lane B
+        dom.kpiServiceB.textContent = `%${fmtDec1.format(mB.servicePct)}`;
+        dom.kpiServiceB.className = `kpi-value tabular ${mB.servicePct >= 97 ? 'val-good' : mB.servicePct >= 90 ? 'val-warn' : 'val-danger'}`;
+        dom.kpiFulfilledB.textContent = `${fmtInt.format(state.laneB.totalFulfilled)} / ${fmtInt.format(state.laneB.totalDemand)}`;
+
+        dom.kpiLostB.textContent = `${fmtInt.format(state.laneB.totalLostSales)} kutu`;
+        dom.kpiLostB.className = `kpi-value tabular ${state.laneB.totalLostSales > 0 ? 'val-danger' : ''}`;
+        dom.kpiLostCostB.textContent = `${fmtInt.format(mB.lostRevenue)} TL`;
+
+        dom.kpiAvgStockB.textContent = `${fmtDec1.format(mB.avgStock)}`;
+        dom.kpiAvgStockB.className = `kpi-value tabular ${state.safetyMode && mB.avgStock > mA.avgStock + 15 ? 'val-violet' : ''}`;
+        dom.kpiCapitalB.textContent = `${fmtInt.format(Math.round(mB.tiedCapital))} TL`;
+
+        dom.kpiLeadB.textContent = mB.avgLead !== null ? `${fmtDec2.format(mB.avgLead)}g` : '—';
+        dom.kpiDeliveriesB.textContent = `${state.laneB.deliveredCount} teslimat`;
+      }
+
+      function showSummaryOverlay() {
+        const mA = getLaneMetrics(state.laneA);
+        const mB = getLaneMetrics(state.laneB);
+
+        dom.sumTotalDemand.textContent = fmtInt.format(state.laneA.totalDemand);
+        dom.sumPolicyA.textContent = `s = ${state.laneA.s}, Q = ${ORDER_QTY}`;
+        dom.sumPolicyB.textContent = state.safetyMode
+          ? `s = ${state.laneB.s} (Stokastik)`
+          : `s = ${state.laneB.s} (Naif)`;
+
+        dom.sumLeadA.textContent = mA.avgLead !== null ? `${fmtDec2.format(mA.avgLead)} gün` : '—';
+        dom.sumLeadB.textContent = mB.avgLead !== null ? `${fmtDec2.format(mB.avgLead)} gün` : '—';
+
+        dom.sumServiceA.textContent = `%${fmtDec1.format(mA.servicePct)}`;
+        dom.sumServiceB.textContent = `%${fmtDec1.format(mB.servicePct)}`;
+        dom.sumServiceB.style.color = mB.servicePct >= 97 ? '#2DD4BF' : '#F87171';
+
+        dom.sumLostA.textContent = `${fmtInt.format(state.laneA.totalLostSales)} (${fmtInt.format(mA.lostRevenue)} TL)`;
+        dom.sumLostB.textContent = `${fmtInt.format(state.laneB.totalLostSales)} (${fmtInt.format(mB.lostRevenue)} TL)`;
+        dom.sumLostB.style.color = state.laneB.totalLostSales > 20 ? '#F87171' : '#F1F5F9';
+
+        dom.sumStockA.textContent = `${fmtDec1.format(mA.avgStock)} (${fmtInt.format(Math.round(mA.tiedCapital))} TL)`;
+        dom.sumStockB.textContent = `${fmtDec1.format(mB.avgStock)} (${fmtInt.format(Math.round(mB.tiedCapital))} TL)`;
+        dom.sumStockB.style.color = state.safetyMode ? '#D8B4FE' : '#F1F5F9';
+
+        const capitalDiff = Math.round(mB.tiedCapital - mA.tiedCapital);
+        if (!state.safetyMode) {
+          dom.summaryInsight.style.borderLeftColor = '#EF4444';
+          dom.summaryInsight.innerHTML =
+            `<strong>Naif Planlama:</strong> Ortalamalar neredeyse aynı (~5,0g) olmasına rağmen düzensiz şerit <strong>${fmtInt.format(state.laneB.totalLostSales)} kutu</strong> kaybetti. Aynı senaryoda (<code>Seed #${state.seed}</code>) <strong>Emniyet Stoğunu</strong> açarak bu riski kapatmanın sermaye bedelini görün.`;
+          dom.summarySafetyBtnText.textContent = `Aynı Seed'de Emniyet Stoğunu Aç (s → ${BOOSTED_S_B})`;
+          dom.btnSummaryToggleSafety.classList.remove('active');
+        } else {
+          dom.summaryInsight.style.borderLeftColor = '#A855F7';
+          dom.summaryInsight.innerHTML =
+            `<strong>Emniyet Stoğu Bedeli:</strong> Sipariş noktasını <code>60 → ${BOOSTED_S_B}</code> yaparak servisi <strong>%${fmtDec1.format(mB.servicePct)}</strong> seviyesine çıkardınız; ancak istikrarlı tedarikçiye kıyasla rafta ortalama <strong>+${fmtDec1.format(Math.max(0, mB.avgStock - mA.avgStock))} kutu</strong> (<strong>+${fmtInt.format(Math.max(0, capitalDiff))} TL</strong>) daha fazla sermaye bağladınız.`;
+          dom.summarySafetyBtnText.textContent = `Aynı Seed'de Naif Moda Dön (s → ${BASE_S})`;
+          dom.btnSummaryToggleSafety.classList.add('active');
+        }
+
+        dom.summaryOverlay.classList.add('visible');
+        soundEngine.playSummaryChord();
+      }
+
+      function hideSummaryOverlay() {
+        dom.summaryOverlay.classList.remove('visible');
+      }
+
+      // =========================================================================
+      // 4. RESPONSIVE RETINA CANVAS MANAGEMENT (ResizeObserver + DPR)
+      // =========================================================================
+      const mainCanvasWrap = document.getElementById('mainCanvasWrap');
+      const mainCanvas = document.getElementById('mainCanvas');
+      const mainCtx = mainCanvas.getContext('2d');
+
+      const histCanvasWrap = document.getElementById('histCanvasWrap');
+      const histCanvas = document.getElementById('histCanvas');
+      const histCtx = histCanvas.getContext('2d');
+
+      const canvasSizes = {
+        main: { w: 1200, h: 345, dpr: 1 },
+        hist: { w: 1200, h: 152, dpr: 1 }
+      };
+
+      function resizeCanvas(canvas, wrap, key) {
+        const rect = wrap.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const w = Math.max(260, Math.floor(rect.width));
+        const h = Math.max(120, Math.floor(rect.height));
+
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        canvasSizes[key] = { w, h, dpr };
+      }
+
+      const ro = new ResizeObserver(() => {
+        resizeCanvas(mainCanvas, mainCanvasWrap, 'main');
+        resizeCanvas(histCanvas, histCanvasWrap, 'hist');
+      });
+      ro.observe(mainCanvasWrap);
+      ro.observe(histCanvasWrap);
+      resizeCanvas(mainCanvas, mainCanvasWrap, 'main');
+      resizeCanvas(histCanvas, histCanvasWrap, 'hist');
+
+      // =========================================================================
+      // 5. 60 FPS MAIN LOGISTICS STAGE RENDERER (Clean & Mobile-Safe)
+      // =========================================================================
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + w - radius, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+        ctx.lineTo(x + w, y + h - radius);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        ctx.lineTo(x + radius, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+      }
+
+      function renderMainStage(nowMs) {
+        const { w, h, dpr } = canvasSizes.main;
+        const ctx = mainCtx;
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const compact = w < 560;
+
+        // Background
+        ctx.fillStyle = '#0E1420';
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle engineering studio grid
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.024)';
+        ctx.lineWidth = 1;
+        const gridStep = 28;
+        ctx.beginPath();
+        for (let gx = gridStep; gx < w; gx += gridStep) {
+          ctx.moveTo(gx + 0.5, 0);
+          ctx.lineTo(gx + 0.5, h);
+        }
+        for (let gy = gridStep; gy < h; gy += gridStep) {
+          ctx.moveTo(0, gy + 0.5);
+          ctx.lineTo(w, gy + 0.5);
+        }
+        ctx.stroke();
+
+        // Adaptive geometry (prevents overlap on narrow portrait mobile)
+        const padX = compact ? 10 : Math.max(16, w * 0.024);
+        const dockW = compact ? 48 : Math.max(66, Math.min(88, w * 0.075));
+        const customerW = compact ? 38 : Math.max(54, Math.min(76, w * 0.065));
+        const warehouseW = compact ? 86 : Math.max(114, Math.min(156, w * 0.14));
+        const gapAfterWh = compact ? 22 : Math.max(36, Math.min(68, w * 0.055));
+
+        const dockX = padX;
+        const customerX = w - padX - customerW;
+        const warehouseX = customerX - gapAfterWh - warehouseW;
+        const roadStartX = dockX + dockW + (compact ? 7 : 10);
+        const roadEndX = warehouseX - (compact ? 8 : 12);
+
+        const midY = Math.round(h * 0.5);
+        const laneH = midY;
+
+        const layout = {
+          w, h, compact, dockX, dockW, roadStartX, roadEndX,
+          warehouseX, warehouseW, customerX, customerW
+        };
+
+        drawCorridor(ctx, state.laneA, 0, laneH, layout, nowMs);
+        drawCorridor(ctx, state.laneB, midY, h - midY, layout, nowMs);
+
+        // Horizontal center corridor divider
+        const divGrad = ctx.createLinearGradient(0, midY, w, midY);
+        divGrad.addColorStop(0, 'rgba(255,255,255,0.02)');
+        divGrad.addColorStop(0.2, 'rgba(255,255,255,0.10)');
+        divGrad.addColorStop(0.8, 'rgba(255,255,255,0.10)');
+        divGrad.addColorStop(1, 'rgba(255,255,255,0.02)');
+        ctx.strokeStyle = divGrad;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, midY + 0.5);
+        ctx.lineTo(w, midY + 0.5);
+        ctx.stroke();
+
+        // Compact shared CRN daily demand pill on center divider
+        const demandText = state.lastDailyDemand !== null
+          ? `Talep: ${state.lastDailyDemand}/gün`
+          : 'Talep: ~10/gün';
+        ctx.font = compact
+          ? '600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace'
+          : '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        const pillW = ctx.measureText(demandText).width + 16;
+        const desiredPillX = customerX + customerW / 2 - (compact ? 14 : 16);
+        const clampedPillX = Math.max(pillW / 2 + 8, Math.min(w - pillW / 2 - 8, desiredPillX));
+
+        roundRectPath(ctx, clampedPillX - pillW / 2, midY - 10, pillW, 20, 10);
+        ctx.fillStyle = '#141D2F';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = '#E2E8F0';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(demandText, clampedPillX, midY + 0.5);
+
+        ctx.restore();
+      }
+
+      function drawCorridor(ctx, lane, topY, laneH, L, nowMs) {
+        const isStable = lane.id === 'A';
+        const roadY = topY + laneH * 0.56;
+        const accent = lane.color;
+        const bright = lane.brightColor;
+
+        // Subtle lane tint glow on left
+        const ambientGrad = ctx.createRadialGradient(
+          L.dockX + L.dockW * 0.6, roadY, 10,
+          L.dockX + L.dockW * 0.6, roadY, L.w * 0.34
+        );
+        ambientGrad.addColorStop(0, isStable ? 'rgba(16, 185, 129, 0.07)' : 'rgba(245, 158, 11, 0.07)');
+        ambientGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = ambientGrad;
+        ctx.fillRect(0, topY, L.w, laneH);
+
+        // Clean single minimal lane label (top-left of corridor, zero repetition)
+        const labelY = topY + 11;
+        ctx.font = L.compact
+          ? '700 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+          : '700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillStyle = bright;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(lane.name, L.dockX, labelY);
+
+        const nameW = ctx.measureText(lane.name).width;
+        ctx.font = L.compact
+          ? '500 9.5px ui-monospace, SFMono-Regular, Menlo, monospace'
+          : '500 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
+        ctx.fillText(lane.sigmaLabel, L.dockX + nameW + 8, labelY + 0.5);
+
+        // --- 1. SUPPLIER DOCK (Left) ---
+        const dockH = Math.min(64, laneH * 0.4);
+        const dockY = roadY - dockH / 2;
+
+        for (const pulse of lane.dockPulses) {
+          const t = pulse.age / pulse.duration;
+          const ease = 1 - Math.pow(1 - t, 3);
+          const radius = 12 + ease * (L.compact ? 30 : 42);
+          ctx.beginPath();
+          ctx.arc(L.dockX + L.dockW - 5, roadY, radius, 0, Math.PI * 2);
+          ctx.strokeStyle = isStable
+            ? `rgba(45, 212, 191, ${(1 - t) * 0.75})`
+            : `rgba(251, 191, 36, ${(1 - t) * 0.8})`;
+          ctx.lineWidth = 2 * (1 - t * 0.5);
+          ctx.stroke();
+        }
+
+        roundRectPath(ctx, L.dockX, dockY, L.dockW, dockH, 9);
+        ctx.fillStyle = '#131B2B';
+        ctx.fill();
+        ctx.strokeStyle = isStable ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        ctx.fillStyle = isStable ? 'rgba(16, 185, 129, 0.22)' : 'rgba(245, 158, 11, 0.22)';
+        roundRectPath(ctx, L.dockX + L.dockW - 7, roadY - 14, 5, 28, 2.5);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(203, 213, 225, 0.88)';
+        ctx.font = L.compact
+          ? '600 9px ui-monospace, SFMono-Regular, Menlo, monospace'
+          : '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`Q=${ORDER_QTY}`, L.dockX + L.dockW / 2 - 2, roadY);
+
+        // --- 2. LOGISTICS CORRIDOR ROAD (Middle) ---
+        const roadH = L.compact ? 32 : 36;
+        const roadTop = roadY - roadH / 2;
+        const roadW = Math.max(46, L.roadEndX - L.roadStartX);
+
+        roundRectPath(ctx, L.roadStartX, roadTop, roadW, roadH, 8);
+        ctx.fillStyle = 'rgba(11, 15, 23, 0.72)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+        ctx.lineWidth = 1;
+        for (const frac of [0.25, 0.5, 0.75]) {
+          const tx = L.roadStartX + roadW * frac;
+          ctx.beginPath();
+          ctx.moveTo(tx, roadTop + 4);
+          ctx.lineTo(tx, roadTop + roadH - 4);
+          ctx.stroke();
+        }
+
+        ctx.save();
+        ctx.setLineDash([9, 9]);
+        ctx.lineDashOffset = state.playing ? -(nowMs * 0.025 * Math.sqrt(state.speedMultiplier)) : 0;
+        ctx.strokeStyle = isStable ? 'rgba(45, 212, 191, 0.22)' : 'rgba(245, 158, 11, 0.22)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(L.roadStartX + 6, roadY);
+        ctx.lineTo(L.roadEndX - 6, roadY);
+        ctx.stroke();
+        ctx.restore();
+
+        // --- 3. MOVING STYLIZED VECTOR TRUCKS ---
+        const truckW = L.compact ? 26 : 34;
+        const truckH = L.compact ? 13 : 16;
+        const trailerW = L.compact ? 17 : 23;
+        const cabW = L.compact ? 8 : 10;
+
+        for (let i = 0; i < lane.trucks.length; i++) {
+          const truck = lane.trucks[i];
+          const elapsed = Math.max(0, state.simTime - truck.departTime);
+          const progress = Math.max(0, Math.min(1, elapsed / truck.leadTime));
+
+          const staggerY = lane.trucks.length > 1 ? ((i % 2 === 0 ? -1 : 1) * (L.compact ? 4.5 : 5.5)) : 0;
+          const usableRoad = Math.max(12, roadW - truckW - 10);
+          const tx = L.roadStartX + 5 + progress * usableRoad;
+          const ty = roadY + staggerY;
+
+          const isDelayed = truck.leadTime >= 7;
+          const isFast = truck.leadTime <= 3;
+
+          const trailLen = L.compact ? (isFast ? 28 : 16) : (isFast ? 54 : isDelayed ? 24 : 36);
+          const trailGrad = ctx.createLinearGradient(tx - trailLen, ty, tx, ty);
+          if (isDelayed) {
+            trailGrad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+            trailGrad.addColorStop(1, 'rgba(239, 68, 68, 0.32)');
+          } else if (isStable) {
+            trailGrad.addColorStop(0, 'rgba(45, 212, 191, 0)');
+            trailGrad.addColorStop(1, 'rgba(45, 212, 191, 0.32)');
+          } else {
+            trailGrad.addColorStop(0, 'rgba(251, 191, 36, 0)');
+            trailGrad.addColorStop(1, 'rgba(251, 191, 36, 0.35)');
+          }
+          ctx.fillStyle = trailGrad;
+          ctx.fillRect(Math.max(L.roadStartX + 2, tx - trailLen), ty - 4.5, Math.min(trailLen, Math.max(0, tx - L.roadStartX)), 9);
+
+          if (isDelayed) {
+            const pulse = 0.55 + 0.45 * Math.sin(nowMs * 0.008 + truck.id);
+            const haloR = L.compact ? 22 : 28;
+            const haloGrad = ctx.createRadialGradient(tx + truckW / 2, ty, 5, tx + truckW / 2, ty, haloR);
+            haloGrad.addColorStop(0, `rgba(239, 68, 68, ${0.28 * pulse})`);
+            haloGrad.addColorStop(0.6, `rgba(245, 158, 11, ${0.14 * pulse})`);
+            haloGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+            ctx.fillStyle = haloGrad;
+            ctx.beginPath();
+            ctx.arc(tx + truckW / 2, ty, haloR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Headlight cone
+          const headGrad = ctx.createLinearGradient(tx + truckW, ty, tx + truckW + 15, ty);
+          headGrad.addColorStop(0, 'rgba(254, 249, 195, 0.35)');
+          headGrad.addColorStop(1, 'rgba(254, 249, 195, 0)');
+          ctx.fillStyle = headGrad;
+          ctx.beginPath();
+          ctx.moveTo(tx + truckW, ty - 3.5);
+          ctx.lineTo(tx + truckW + 15, ty - 8);
+          ctx.lineTo(tx + truckW + 15, ty + 8);
+          ctx.lineTo(tx + truckW, ty + 3.5);
+          ctx.closePath();
+          ctx.fill();
+
+          // Trailer
+          roundRectPath(ctx, tx, ty - truckH / 2, trailerW, truckH, 3);
+          ctx.fillStyle = isDelayed ? '#DC2626' : accent;
+          ctx.fill();
+          ctx.strokeStyle = isDelayed ? '#FCA5A5' : bright;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+          ctx.fillRect(tx + 2.5, ty - truckH / 2 + 2, trailerW - 5, 2);
+
+          // Cab
+          roundRectPath(ctx, tx + trailerW + 1, ty - truckH / 2 + 1.5, cabW, truckH - 3, 2.5);
+          ctx.fillStyle = '#E2E8F0';
+          ctx.fill();
+
+          ctx.fillStyle = '#0F172A';
+          ctx.fillRect(tx + trailerW + cabW - 3.5, ty - truckH / 2 + 3.5, 2.8, truckH - 7);
+
+          // Live day badge above truck (e.g. G:2/9 or 2/9 on compact)
+          const shownElapsed = Math.min(truck.leadTime, Math.floor(elapsed));
+          const badgeText = L.compact ? `${shownElapsed}/${truck.leadTime}` : `G: ${shownElapsed}/${truck.leadTime}`;
+          ctx.font = L.compact
+            ? '700 8.5px ui-monospace, SFMono-Regular, Menlo, monospace'
+            : '700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+          const bw = ctx.measureText(badgeText).width + 8;
+          const bh = 14;
+          const bx = tx + truckW / 2 - bw / 2;
+          const by = ty - truckH / 2 - bh - 4;
+
+          roundRectPath(ctx, bx, by, bw, bh, 4);
+          ctx.fillStyle = isDelayed ? 'rgba(127, 29, 29, 0.92)' : 'rgba(15, 23, 42, 0.9)';
+          ctx.fill();
+          ctx.strokeStyle = isDelayed ? 'rgba(248, 113, 113, 0.7)' : 'rgba(255, 255, 255, 0.16)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          ctx.fillStyle = isDelayed ? '#FECACA' : '#F8FAFC';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(badgeText, bx + bw / 2, by + bh / 2 + 0.5);
+        }
+
+        // --- 4. WAREHOUSE RACK & PHYSICAL STACKED BOXES ---
+        const whH = Math.min(116, laneH - 36);
+        const whTop = topY + (laneH - whH) * 0.5 + 3;
+        const whBottom = whTop + whH;
+        const isOverflow = lane.onHand > OVERFLOW_THRESHOLD;
+
+        for (const rip of lane.stockoutRipples) {
+          const t = rip.age / rip.duration;
+          const ease = 1 - Math.pow(1 - t, 2.5);
+          const cx = L.warehouseX + L.warehouseW / 2;
+          const cy = whTop + whH / 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 22 + ease * (L.compact ? 42 : 54), 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(239, 68, 68, ${(1 - t) * 0.85})`;
+          ctx.lineWidth = 2.6 * (1 - t * 0.6);
+          ctx.stroke();
+        }
+
+        if (isOverflow) {
+          const glow = 0.5 + 0.5 * Math.sin(nowMs * 0.006);
+          ctx.save();
+          ctx.shadowColor = `rgba(168, 85, 247, ${0.45 + 0.25 * glow})`;
+          ctx.shadowBlur = 16;
+          roundRectPath(ctx, L.warehouseX, whTop, L.warehouseW, whH, 9);
+          ctx.strokeStyle = 'rgba(192, 132, 252, 0.7)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        roundRectPath(ctx, L.warehouseX, whTop, L.warehouseW, whH, 9);
+        ctx.fillStyle = '#0D1320';
+        ctx.fill();
+        ctx.strokeStyle = lane.stockoutFlash > 0.05
+          ? `rgba(239, 68, 68, ${0.35 + lane.stockoutFlash * 0.65})`
+          : isOverflow
+            ? 'rgba(192, 132, 252, 0.65)'
+            : lane.shelfFlash > 0.05
+              ? (isStable ? `rgba(45, 212, 191, ${0.3 + lane.shelfFlash * 0.6})` : `rgba(251, 191, 36, ${0.3 + lane.shelfFlash * 0.6})`)
+              : 'rgba(255, 255, 255, 0.11)';
+        ctx.lineWidth = (lane.stockoutFlash > 0.05 || isOverflow) ? 1.8 : 1.1;
+        ctx.stroke();
+
+        const cols = 10;
+        const maxRows = 16;
+        const innerPadX = L.compact ? 6 : 8;
+        const innerPadTop = 8;
+        const innerPadBottom = 8;
+        const gridW = L.warehouseW - innerPadX * 2;
+        const gridH = whH - innerPadTop - innerPadBottom;
+        const cellW = gridW / cols;
+        const cellH = gridH / maxRows;
+        const boxW = Math.max(2.5, cellW - (L.compact ? 1.5 : 2.1));
+        const boxH = Math.max(2.2, cellH - 1.5);
+
+        const bouncePhase = 1 - lane.shelfBounce;
+        const bounceScaleY = lane.shelfBounce > 0
+          ? 1 + Math.sin(bouncePhase * Math.PI * 3) * 0.08 * lane.shelfBounce
+          : 1;
+
+        // Reorder point s & overflow 95 dashed reference lines
+        const sRowFrac = lane.s / (cols * maxRows);
+        const sLineY = whBottom - innerPadBottom - sRowFrac * gridH;
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = isStable ? 'rgba(45, 212, 191, 0.38)' : (state.safetyMode ? 'rgba(192, 132, 252, 0.58)' : 'rgba(251, 191, 36, 0.45)');
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(L.warehouseX + 4, sLineY);
+        ctx.lineTo(L.warehouseX + L.warehouseW - 4, sLineY);
+        ctx.stroke();
+
+        const ovRowFrac = OVERFLOW_THRESHOLD / (cols * maxRows);
+        const ovLineY = whBottom - innerPadBottom - ovRowFrac * gridH;
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.32)';
+        ctx.beginPath();
+        ctx.moveTo(L.warehouseX + 4, ovLineY);
+        ctx.lineTo(L.warehouseX + L.warehouseW - 4, ovLineY);
+        ctx.stroke();
+        ctx.restore();
+
+        // Stacked physical boxes
+        ctx.save();
+        ctx.translate(L.warehouseX + innerPadX, whBottom - innerPadBottom);
+        ctx.scale(1, bounceScaleY);
+
+        const visibleBoxes = Math.min(lane.onHand, cols * maxRows);
+        for (let b = 0; b < visibleBoxes; b++) {
+          const row = Math.floor(b / cols);
+          const col = b % cols;
+          const bx = col * cellW + 0.9;
+          const by = -(row + 1) * cellH + 0.7;
+
+          const boxIsOverflow = b >= OVERFLOW_THRESHOLD;
+          if (boxIsOverflow) {
+            ctx.fillStyle = '#A855F7';
+          } else if (isStable) {
+            ctx.fillStyle = row % 2 === 0 ? '#10B981' : '#14B8A6';
+          } else {
+            ctx.fillStyle = row % 2 === 0 ? '#F59E0B' : '#D97706';
+          }
+          ctx.fillRect(bx, by, boxW, boxH);
+
+          ctx.fillStyle = boxIsOverflow ? 'rgba(243, 232, 255, 0.45)' : 'rgba(255, 255, 255, 0.24)';
+          ctx.fillRect(bx, by, boxW, Math.max(1, boxH * 0.26));
+        }
+        ctx.restore();
+
+        // s:60 / s:94 tag (inside-right dark badge on compact screens so zero road overlap)
+        const sTagText = `s:${lane.s}`;
+        ctx.font = '600 8.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+        const sColor = isStable ? '#5EEAD4' : (state.safetyMode ? '#E9D5FF' : '#FDE68A');
+        if (L.compact) {
+          const stw = ctx.measureText(sTagText).width + 6;
+          roundRectPath(ctx, L.warehouseX + L.warehouseW - stw - 4, sLineY - 6.5, stw, 13, 3);
+          ctx.fillStyle = 'rgba(11, 15, 23, 0.86)';
+          ctx.fill();
+          ctx.fillStyle = sColor;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(sTagText, L.warehouseX + L.warehouseW - stw / 2 - 4, sLineY + 0.2);
+        } else {
+          ctx.fillStyle = sColor;
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(sTagText, L.warehouseX - 4, sLineY);
+        }
+
+        if (lane.onHand === 0) {
+          ctx.font = L.compact
+            ? '700 9px ui-monospace, SFMono-Regular, Menlo, monospace'
+            : '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.fillStyle = '#F87171';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('STOK YOK', L.warehouseX + L.warehouseW / 2, whTop + whH / 2);
+        }
+
+        // Overflow pill badge
+        if (isOverflow) {
+          const ovText = L.compact ? 'Aşırı Stok' : 'Aşırı Stok / Sermaye';
+          ctx.font = '700 8.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          const tw = ctx.measureText(ovText).width + 10;
+          const tx = L.warehouseX + L.warehouseW / 2 - tw / 2;
+          const ty = whTop - 15;
+          roundRectPath(ctx, tx, ty, tw, 14, 7);
+          ctx.fillStyle = 'rgba(168, 85, 247, 0.28)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(216, 180, 254, 0.7)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          ctx.fillStyle = '#F3E8FF';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(ovText, L.warehouseX + L.warehouseW / 2, ty + 7);
+        }
+
+        // Warehouse stock count pill
+        const countLabel = `${lane.onHand} kutu`;
+        ctx.font = L.compact
+          ? '700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace'
+          : '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        const cw = Math.max(48, ctx.measureText(countLabel).width + 12);
+        roundRectPath(ctx, L.warehouseX + L.warehouseW / 2 - cw / 2, whBottom - 8, cw, 16, 6);
+        ctx.fillStyle = lane.onHand === 0 ? '#7F1D1D' : isOverflow ? '#4C1D95' : '#162033';
+        ctx.fill();
+        ctx.strokeStyle = lane.onHand === 0 ? '#F87171' : isOverflow ? '#C084FC' : 'rgba(255,255,255,0.16)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = lane.onHand === 0 ? '#FECACA' : '#F8FAFC';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(countLabel, L.warehouseX + L.warehouseW / 2, whBottom + 0.3);
+
+        // --- 5. CUSTOMER NODE & FLOWING PACKAGE PARTICLES ---
+        const custCx = L.customerX + L.customerW / 2;
+        const custCy = roadY;
+        const custR = (L.compact ? 15 : 19) + lane.customerPulse * 2;
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(L.warehouseX + L.warehouseW + 3, roadY);
+        ctx.lineTo(custCx - custR - 4, roadY);
+        ctx.stroke();
+
+        const pStartX = L.warehouseX + L.warehouseW - 2;
+        const pStartY = Math.max(whTop + 12, whBottom - innerPadBottom - Math.min(lane.onHand, 140) / (cols * maxRows) * gridH);
+        const pEndX = custCx - custR + 2;
+        const pEndY = custCy;
+
+        for (const p of lane.particles) {
+          if (p.age < 0) continue;
+          const t = Math.min(1, p.age / p.duration);
+          const ease = 1 - Math.pow(1 - t, 2);
+          const ctrlX = (pStartX + pEndX) * 0.5;
+          const ctrlY = (pStartY + pEndY) * 0.5 - 12 + p.arcOffset;
+
+          const inv = 1 - ease;
+          const px = inv * inv * pStartX + 2 * inv * ease * ctrlX + ease * ease * pEndX;
+          const py = inv * inv * pStartY + 2 * inv * ease * ctrlY + ease * ease * pEndY;
+
+          ctx.save();
+          ctx.globalAlpha = Math.sin(t * Math.PI);
+          ctx.fillStyle = bright;
+          ctx.shadowColor = bright;
+          ctx.shadowBlur = 7;
+          roundRectPath(ctx, px - 2.8, py - 2.8, 5.6, 5.6, 1.4);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.beginPath();
+        ctx.arc(custCx, custCy, custR, 0, Math.PI * 2);
+        ctx.fillStyle = '#131B2B';
+        ctx.fill();
+        ctx.strokeStyle = lane.customerPulse > 0.1
+          ? (isStable ? `rgba(45, 212, 191, ${0.35 + lane.customerPulse * 0.55})` : `rgba(251, 191, 36, ${0.35 + lane.customerPulse * 0.55})`)
+          : 'rgba(255, 255, 255, 0.12)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        const iconScale = L.compact ? 0.8 : 1;
+        ctx.fillStyle = '#CBD5E1';
+        ctx.beginPath();
+        ctx.arc(custCx, custCy - 4.5 * iconScale, 3.9 * iconScale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(custCx, custCy + 8 * iconScale, 7.6 * iconScale, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.fill();
+
+        // --- 6. FLOATING MICRO-LABELS ---
+        for (const ft of lane.floatTexts) {
+          const t = ft.age / ft.duration;
+          const alpha = t < 0.2 ? t / 0.2 : Math.max(0, 1 - (t - 0.2) / 0.8);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          if (ft.type === 'stockout') {
+            const fx = L.warehouseX + L.warehouseW + (L.compact ? 10 : 16) + t * (L.compact ? 14 : 22);
+            const fy = roadY - 10 - t * 22;
+            ctx.font = '800 12.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.fillStyle = '#EF4444';
+            ctx.shadowColor = 'rgba(239, 68, 68, 0.65)';
+            ctx.shadowBlur = 8;
+            ctx.fillText(ft.text, fx, fy);
+          } else if (ft.type === 'arrival') {
+            const fx = L.warehouseX + L.warehouseW / 2;
+            const fy = whTop + 14 - t * 18;
+            ctx.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.fillStyle = ft.color;
+            ctx.fillText(ft.text, fx, fy);
+          } else if (ft.type === 'dispatch') {
+            const fx = L.dockX + L.dockW / 2;
+            const fy = dockY - 7 - t * 12;
+            ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.fillStyle = ft.color;
+            ctx.fillText(ft.text, fx, fy);
+          }
+          ctx.restore();
+        }
+      }
+
+      // =========================================================================
+      // 6. BOTTOM LIVE DELIVERY-TIME HISTOGRAM RENDERER (Stacked on Portrait Mobile)
+      // =========================================================================
+      function renderHistograms() {
+        const { w, h, dpr } = canvasSizes.hist;
+        const ctx = histCtx;
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        ctx.fillStyle = '#0E1420';
+        ctx.fillRect(0, 0, w, h);
+
+        const stacked = w < 640;
+
+        if (stacked) {
+          const halfH = Math.floor(h / 2);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(12, halfH + 0.5);
+          ctx.lineTo(w - 12, halfH + 0.5);
+          ctx.stroke();
+
+          drawSingleHistogram(ctx, state.laneA, 0, 0, w, halfH, PMF_STABLE, 'İstikrarlı (σ = 0,50g)');
+          drawSingleHistogram(ctx, state.laneB, 0, halfH, w, h - halfH, PMF_ERRATIC, 'Düzensiz (σ = 2,59g)');
+        } else {
+          const halfW = w / 2;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(halfW + 0.5, 10);
+          ctx.lineTo(halfW + 0.5, h - 10);
+          ctx.stroke();
+
+          drawSingleHistogram(ctx, state.laneA, 0, 0, halfW, h, PMF_STABLE, 'İstikrarlı (σ = 0,50g)');
+          drawSingleHistogram(ctx, state.laneB, halfW, 0, halfW, h, PMF_ERRATIC, 'Düzensiz (σ = 2,59g)');
+        }
+
+        ctx.restore();
+      }
+
+      function drawSingleHistogram(ctx, lane, startX, startY, panelW, panelH, pmf, title) {
+        const padL = 18;
+        const padR = 16;
+        const padTop = 36;
+        const padBottom = 22;
+
+        const plotX = startX + padL;
+        const plotW = Math.max(100, panelW - padL - padR);
+        const plotY = startY + padTop;
+        const plotH = Math.max(32, panelH - padTop - padBottom);
+        const baseY = plotY + plotH;
+
+        const isStable = lane.id === 'A';
+
+        // Header line (short left title + crisp right realized mean — zero collision)
+        ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillStyle = lane.brightColor;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(title, plotX, startY + 8);
+
+        const avgLead = lane.deliveredCount > 0 ? lane.deliveredLeadSum / lane.deliveredCount : null;
+        const rightMeta = avgLead !== null
+          ? `x̄ = ${fmtDec2.format(avgLead)}g · n=${lane.deliveredCount}`
+          : '—';
+        ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillStyle = '#CBD5E1';
+        ctx.textAlign = 'right';
+        ctx.fillText(rightMeta, startX + panelW - padR, startY + 8.5);
+
+        // Baseline
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(plotX, baseY + 0.5);
+        ctx.lineTo(plotX + plotW, baseY + 0.5);
+        ctx.stroke();
+
+        const pmfMap = new Array(11).fill(0);
+        for (const item of pmf) pmfMap[item.days] = item.p;
+
+        const total = Math.max(1, lane.deliveredCount);
+        let maxFreq = 0.01;
+        for (let d = 1; d <= 10; d++) {
+          const obsFreq = lane.deliveredCount > 0 ? lane.histDisplay[d] / total : 0;
+          maxFreq = Math.max(maxFreq, obsFreq, pmfMap[d]);
+        }
+        // Generous headroom so bar counts never touch header or mean marker
+        const yMax = Math.max(isStable ? 0.92 : 0.34, maxFreq * 1.24);
+
+        const slotW = plotW / 10;
+        const barW = Math.max(8, slotW * 0.62);
+
+        for (let d = 1; d <= 10; d++) {
+          const cx = plotX + (d - 0.5) * slotW;
+          const bx = cx - barW / 2;
+
+          if (pmfMap[d] > 0) {
+            const ghostH = (pmfMap[d] / yMax) * plotH;
+            ctx.save();
+            ctx.setLineDash([3, 2]);
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(bx + 0.5, baseY - ghostH + 0.5, barW - 1, ghostH);
+            ctx.restore();
+          }
+
+          const countSmooth = lane.histDisplay[d];
+          if (lane.deliveredCount > 0 && countSmooth > 0.01) {
+            const obsFreq = countSmooth / total;
+            const barH = Math.min(plotH - 12, (obsFreq / yMax) * plotH);
+            const isTailDelay = !isStable && d >= 7;
+
+            const grad = ctx.createLinearGradient(0, baseY - barH, 0, baseY);
+            if (isTailDelay) {
+              grad.addColorStop(0, '#EF4444');
+              grad.addColorStop(1, 'rgba(239, 68, 68, 0.45)');
+            } else if (isStable) {
+              grad.addColorStop(0, '#2DD4BF');
+              grad.addColorStop(1, 'rgba(16, 185, 129, 0.45)');
+            } else {
+              grad.addColorStop(0, '#FBBF24');
+              grad.addColorStop(1, 'rgba(245, 158, 11, 0.45)');
+            }
+
+            roundRectPath(ctx, bx, baseY - barH, barW, barH, 3);
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            const exactCount = lane.histCounts[d];
+            if (exactCount > 0 && barH > 4) {
+              ctx.font = '600 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+              ctx.fillStyle = isTailDelay ? '#FCA5A5' : '#E2E8F0';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'bottom';
+              ctx.fillText(String(exactCount), cx, baseY - barH - 2);
+            }
+          }
+
+          ctx.font = '500 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.fillStyle = d === 5 ? '#F8FAFC' : 'rgba(148, 163, 184, 0.75)';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillText(d === 10 ? '10g' : String(d), cx, baseY + 5);
+        }
+
+        // Vertical dashed mean line at 5.0 days
+        const mean5X = plotX + (5 - 0.5) * slotW;
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(241, 245, 249, 0.6)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(mean5X + 0.5, plotY - 2);
+        ctx.lineTo(mean5X + 0.5, baseY);
+        ctx.stroke();
+        ctx.restore();
+
+        // Live realized mean pointer above plot rail
+        if (avgLead !== null) {
+          const obsX = plotX + (avgLead - 0.5) * slotW;
+          ctx.fillStyle = lane.brightColor;
+          ctx.beginPath();
+          ctx.moveTo(obsX, plotY - 1);
+          ctx.lineTo(obsX - 4, plotY - 7);
+          ctx.lineTo(obsX + 4, plotY - 7);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // =========================================================================
+      // 7. ANIMATION LOOP (requestAnimationFrame + deltaTime)
+      // =========================================================================
+      let lastTs = performance.now();
+
+      function tick(now) {
+        const dt = Math.min(0.1, Math.max(0, (now - lastTs) / 1000));
+        lastTs = now;
+
+        advanceSimulation(dt);
+        renderMainStage(now);
+        renderHistograms();
+
+        requestAnimationFrame(tick);
+      }
+
+      // =========================================================================
+      // 8. INTERACTIVE CONTROLS & MODAL EVENTS
+      // =========================================================================
+      function syncAudioUI() {
+        const muted = soundEngine.isMuted();
+        dom.btnAudioToggle.classList.toggle('active', !muted);
+        dom.btnAudioToggle.setAttribute('aria-pressed', String(!muted));
+        dom.btnAudioToggle.setAttribute('aria-label', muted ? 'Sesi Aç' : 'Sesi Kapat');
+        dom.audioIconMuted.style.display = muted ? 'block' : 'none';
+        dom.audioIconUnmuted.style.display = muted ? 'none' : 'block';
+      }
+
+      dom.btnAudioToggle.addEventListener('click', () => {
+        soundEngine.toggleMute();
+        syncAudioUI();
+      });
+
+      dom.btnPlayPause.addEventListener('click', () => {
+        soundEngine.playClick();
+        if (state.finished) {
+          initSimulation(state.seed, state.safetyMode, true);
+          return;
+        }
+        state.playing = !state.playing;
+        syncControlsUI();
+      });
+
+      dom.speedBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.speedMultiplier = Number(btn.dataset.speed);
+          soundEngine.updateSpeedGain(state.speedMultiplier);
+          soundEngine.playClick();
+          syncControlsUI();
+        });
+      });
+
+      dom.btnNewSeed.addEventListener('click', () => {
+        soundEngine.playClick();
+        const nextSeed = ((state.seed * 17 + 29) % 900) + 10;
+        initSimulation(nextSeed, state.safetyMode, true);
+      });
+
+      function toggleSafetyStock() {
+        const nextSafety = !state.safetyMode;
+        if (nextSafety) {
+          soundEngine.playSafetyEnable();
+        } else {
+          soundEngine.playClick();
+        }
+        initSimulation(state.seed, nextSafety, true);
+      }
+
+      dom.btnSafetyToggle.addEventListener('click', toggleSafetyStock);
+      dom.btnSummaryToggleSafety.addEventListener('click', toggleSafetyStock);
+
+      dom.btnSummaryReplay.addEventListener('click', () => {
+        soundEngine.playClick();
+        initSimulation(state.seed, state.safetyMode, true);
+      });
+
+      dom.btnSummaryNewSeed.addEventListener('click', () => {
+        soundEngine.playClick();
+        const nextSeed = ((state.seed * 17 + 29) % 900) + 10;
+        initSimulation(nextSeed, state.safetyMode, true);
+      });
+
+      dom.btnCloseSummary.addEventListener('click', hideSummaryOverlay);
+      dom.summaryOverlay.addEventListener('click', e => {
+        if (e.target === dom.summaryOverlay) hideSummaryOverlay();
+      });
+
+      function openModal() {
+        dom.modelModal.classList.add('open');
+      }
+
+      function closeModal() {
+        dom.modelModal.classList.remove('open');
+      }
+
+      dom.btnModelInfo.addEventListener('click', openModal);
+      dom.btnCloseModal.addEventListener('click', closeModal);
+      dom.modelModal.addEventListener('click', e => {
+        if (e.target === dom.modelModal) closeModal();
+      });
+      window.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+          if (dom.modelModal.classList.contains('open')) closeModal();
+          else if (dom.summaryOverlay.classList.contains('visible')) hideSummaryOverlay();
+        } else if (
+          e.code === 'Space' &&
+          !dom.modelModal.classList.contains('open') &&
+          !dom.summaryOverlay.classList.contains('visible') &&
+          document.activeElement.tagName !== 'BUTTON'
+        ) {
+          e.preventDefault();
+          dom.btnPlayPause.click();
+        }
+      });
+
+      // =========================================================================
+      // 9. SELF-CHECK DIAGNOSTIC (Callable from browser DevTools console)
+      // =========================================================================
+      window.runSelfCheck = function runSelfCheck(testSeed = 42) {
+        const statsA = computePMFStats(PMF_STABLE);
+        const statsB = computePMFStats(PMF_ERRATIC);
+
+        const eps = 1e-10;
+        const pmfAOk = Math.abs(statsA.probSum - 1) < eps && Math.abs(statsA.mean - 5.0) < eps && Math.abs(statsA.sd - 0.5) < 1e-6;
+        const pmfBOk = Math.abs(statsB.probSum - 1) < eps && Math.abs(statsB.mean - 5.0) < eps && Math.abs(statsB.sd - 2.5884358211) < 1e-5;
+        const safetyFormulaOk = SAFETY_STOCK_B === 44 && BOOSTED_S_B === 94;
+
+        const liveMassA = (state.laneA.initialStock + state.laneA.totalReceived) === (state.laneA.totalFulfilled + state.laneA.onHand);
+        const liveMassB = (state.laneB.initialStock + state.laneB.totalReceived) === (state.laneB.totalFulfilled + state.laneB.onHand);
+
+        function runHeadless(seed, safetyMode) {
+          const demands = buildDailyDemands(seed);
+          const lA = createLaneState({
+            id: 'A', name: 'A', sigmaLabel: '', pmf: PMF_STABLE, color: '', brightColor: '',
+            s: BASE_S, seed, streamSalt: 0x85EBCA6B
+          });
+          const lB = createLaneState({
+            id: 'B', name: 'B', sigmaLabel: '', pmf: PMF_ERRATIC, color: '', brightColor: '',
+            s: safetyMode ? BOOSTED_S_B : BASE_S, seed, streamSalt: 0xC2B2AE35
+          });
+
+          let massBalanceOk = true;
+          let noNegativesOk = true;
+          for (let d = 1; d <= MAX_DAYS; d++) {
+            stepLaneDay(lA, d, demands[d], false);
+            stepLaneDay(lB, d, demands[d], false);
+            if ((lA.initialStock + lA.totalReceived) !== (lA.totalFulfilled + lA.onHand)) massBalanceOk = false;
+            if ((lB.initialStock + lB.totalReceived) !== (lB.totalFulfilled + lB.onHand)) massBalanceOk = false;
+            if (lA.onHand < 0 || lB.onHand < 0 || lA.onOrderQty < 0 || lB.onOrderQty < 0) noNegativesOk = false;
+          }
+          const crnDemandEqual = lA.totalDemand === lB.totalDemand;
+          return {
+            massBalanceOk,
+            noNegativesOk,
+            crnDemandEqual,
+            serviceA: Number(((lA.totalFulfilled / lA.totalDemand) * 100).toFixed(2)),
+            serviceB: Number(((lB.totalFulfilled / lB.totalDemand) * 100).toFixed(2)),
+            lostA: lA.totalLostSales,
+            lostB: lB.totalLostSales,
+            avgStockA: Number((lA.cumOnHand / lA.daysRecorded).toFixed(2)),
+            avgStockB: Number((lB.cumOnHand / lB.daysRecorded).toFixed(2))
+          };
+        }
+
+        const mode1 = runHeadless(testSeed, false);
+        const mode2 = runHeadless(testSeed, true);
+
+        const passed = Boolean(
+          pmfAOk && pmfBOk && safetyFormulaOk &&
+          liveMassA && liveMassB &&
+          mode1.massBalanceOk && mode1.noNegativesOk && mode1.crnDemandEqual &&
+          mode2.massBalanceOk && mode2.noNegativesOk && mode2.crnDemandEqual
+        );
+
+        const report = {
+          passed,
+          pmfStable: { probSum: statsA.probSum, mean: statsA.mean, sd: Number(statsA.sd.toFixed(4)), ok: pmfAOk },
+          pmfErratic: { probSum: statsB.probSum, mean: statsB.mean, sd: Number(statsB.sd.toFixed(4)), ok: pmfBOk },
+          safetyFormula: { SS_B: SAFETY_STOCK_B, s_B: BOOSTED_S_B, ok: safetyFormulaOk },
+          liveMassBalance: { laneA: liveMassA, laneB: liveMassB, day: state.completedDays },
+          headless120DaysMode1: mode1,
+          headless120DaysMode2: mode2
+        };
+
+        console.log(`%c[Ortalama Tuzağı Self-Check] ${passed ? 'BAŞARILI ✓' : 'HATA ✗'}`, `font-weight:bold;color:${passed ? '#2DD4BF' : '#EF4444'}`);
+        console.table({
+          'İstikrarlı PMF (E[L]=5.00)': report.pmfStable,
+          'Düzensiz PMF (E[L]=5.00)': report.pmfErratic,
+          'Mod 1 (Naif, 120g)': mode1,
+          'Mod 2 (Stokastik, 120g)': mode2
+        });
+        return report;
+      };
+
+      // =========================================================================
+      // 10. BOOTSTRAP (Auto-start at 1x on Seed #42, Muted by default)
+      // =========================================================================
+      syncAudioUI();
+      initSimulation(42, false, true);
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
